@@ -4,7 +4,7 @@ Interactive, real-time section analysis for FreeCAD.
 Select a solid, run the macro, and move the section plane with a slider,
 a spin box or by dragging a gizmo directly in the 3D view.
 
-Version: 0.8.1   (keep in sync with VERSION below)
+Version: 0.9.0   (keep in sync with VERSION below)
 Author: Sedat Kuran
 License: MIT (see LICENSE)
 Repository: https://github.com/sedatkrn/FreeCAD-LiveSectionAnalyzer
@@ -519,7 +519,7 @@ def hatch_segments(loops, angle_deg, spacing, max_lines=1500):
     return np.stack((A, B), axis=1)
 # END MESH CORE
 
-VERSION = "0.8.1"
+VERSION = "0.9.0"
 
 # Project icon (96 px PNG), shown in the panel header and as the dock icon. docs/icon.png is
 # the 256 px source, docs/logo.png the full logo with the title.
@@ -656,6 +656,7 @@ def _logo_pixmap(size=None):
 TOOLBAR_NAME = "Live Section"
 TOOLBAR_SHORTCUT = "Shift+S"      # only assigned when no other command uses it
 _TOOLBAR_PARAM = "User parameter:BaseApp/Workbench/Global/Toolbar"
+_PREF_PARAM = "User parameter:BaseApp/Preferences/Mod/LiveSectionAnalyzer"
 _MACRO_FILE = globals().get("__file__")
 
 
@@ -741,6 +742,23 @@ def uninstall_toolbar():
         if cmd is not None:
             Gui.Command.removeCustomCommand(cmd)
     _reload_toolbars()
+
+
+def ensure_toolbar_auto_installed():
+    """Add the toolbar button the first time this macro is ever run, so it does
+    not take a trip through Macro -> Run Macro every time. Tried only once
+    (tracked in a preference, not the toolbar itself, so a user who removes the
+    button again from Settings is not overridden on the next run)."""
+    pref = App.ParamGet(_PREF_PARAM)
+    if pref.GetBool("ToolbarAutoInstalled", False):
+        return
+    pref.SetBool("ToolbarAutoInstalled", True)
+    if not toolbar_installed():
+        try:
+            install_toolbar()
+        except Exception as e:
+            App.Console.PrintWarning(
+                f"Live Section: could not add the toolbar button automatically: {e}\n")
 
 
 class _GizmoEventFilter(QObject):
@@ -1672,11 +1690,6 @@ class _PanelMixin:
             "<span style='color: #777; font-size: 10px;'>v%s</span>" % VERSION
         )
         header.addWidget(title, 1)
-        self.btn_toolbar = QToolButton()
-        self.btn_toolbar.setAutoRaise(True)
-        self.btn_toolbar.clicked.connect(self.toggle_toolbar)
-        self._sync_toolbar_button()
-        header.addWidget(self.btn_toolbar)
         root.addLayout(header)
 
         def section(title, expanded=True):
@@ -1909,6 +1922,18 @@ class _PanelMixin:
         hatch_point_layout.addStretch()
         layout.addLayout(hatch_point_layout)
 
+        # --- SETTINGS ---
+        layout = section("Settings", expanded=False)
+
+        self.chk_toolbar = QCheckBox("Toolbar button (all workbenches)")
+        self.chk_toolbar.setToolTip(
+            f"Adds a '{TOOLBAR_NAME}' toolbar with a button for this macro (shortcut "
+            f"{TOOLBAR_SHORTCUT} if free), added automatically the first time this macro "
+            f"runs. Untick to remove it.")
+        self._sync_toolbar_checkbox()
+        self.chk_toolbar.toggled.connect(self.toggle_toolbar)
+        layout.addWidget(self.chk_toolbar)
+
         # --- FREEZE BUTTON ---
         self.btn_freeze = QPushButton("❄️ Freeze Section")
         self.btn_freeze.setToolTip("Simple copy of the section, in its own folder")
@@ -1991,29 +2016,27 @@ class _PanelMixin:
         panel_layout.addWidget(self.btn_close)
         self.panel = panel
 
-    def _sync_toolbar_button(self):
+    def _sync_toolbar_checkbox(self):
         try:
             on = toolbar_installed()
         except Exception:
             on = False
-        self.btn_toolbar.setText("− Toolbar" if on else "+ Toolbar")
-        self.btn_toolbar.setToolTip(
-            f"Remove the '{TOOLBAR_NAME}' toolbar" if on else
-            f"Add a '{TOOLBAR_NAME}' toolbar with a button for this macro (all workbenches, "
-            f"shortcut {TOOLBAR_SHORTCUT} if free)")
+        self.chk_toolbar.blockSignals(True)
+        self.chk_toolbar.setChecked(on)
+        self.chk_toolbar.blockSignals(False)
 
-    def toggle_toolbar(self):
+    def toggle_toolbar(self, checked):
         try:
-            if toolbar_installed():
-                uninstall_toolbar()
-                App.Console.PrintMessage(f"Live Section: '{TOOLBAR_NAME}' toolbar removed.\n")
-            else:
+            if checked:
                 cmd, key = install_toolbar()
                 note = f", shortcut {key}" if key else f" ({TOOLBAR_SHORTCUT} is taken, no shortcut)"
                 App.Console.PrintMessage(f"Live Section: '{TOOLBAR_NAME}' toolbar added{note}.\n")
+            else:
+                uninstall_toolbar()
+                App.Console.PrintMessage(f"Live Section: '{TOOLBAR_NAME}' toolbar removed.\n")
         except Exception as e:
             QMessageBox.warning(None, "Live Section", f"Could not change the toolbar: {e}")
-        self._sync_toolbar_button()
+        self._sync_toolbar_checkbox()
 
     def show_panel(self):
         """Show the options in the Tasks panel (default) or as a dock window."""
@@ -3042,6 +3065,7 @@ class LiveSectionAnalyzer(_SceneMixin, _PanelMixin, _GeometryMixin, _MeshSection
                           QDockWidget):
     def __init__(self):
         super().__init__()
+        ensure_toolbar_auto_installed()
         self.setWindowTitle("Interactive Section Analysis")
         self.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
 
