@@ -163,7 +163,11 @@ class LiveSectionAnalyzer(_SceneMixin, _PanelMixin, _GeometryMixin, _MeshSection
 
         plane_type, normal, plane_base, center_pos = self.get_plane()
         flip = self.chk_mirror_bg.isChecked()
-        pose = self._overlay_pose(normal, flip, use_clip)
+        # force_exact (Freeze) always backs the overlay with a real boolean-cut solid, even
+        # with GPU clipping on live, so the overlay must sit in front of that cut face (the
+        # use_clip=False pose), never nudged into the kept half as the live GPU-clip render
+        # needs: that nudge would bury it inside the frozen solid (not just the live one).
+        pose = self._overlay_pose(normal, flip, use_clip and not force_exact)
         # force_exact: Freeze needs the real OpenCascade geometry
         mesh_mode = self._mesh_active() and not force_exact
 
