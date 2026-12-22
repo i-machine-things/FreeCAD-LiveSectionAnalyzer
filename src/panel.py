@@ -135,9 +135,10 @@ class _PanelMixin:
         self.btn_offset_pick = QPushButton("⌖ From Selection")
         self.btn_offset_pick.setMinimumWidth(0)
         self.btn_offset_pick.setToolTip(
-            "Sets Offset so the plane passes through a point selected in the 3D view first: "
-            "a vertex, a hole's or boss's round edge (its centre), or its round face (a "
-            "cylinder or cone, where its axis meets the plane) - the same point rule the "
+            "Sets Offset from what is selected in the 3D view first - a vertex, a hole's "
+            "or boss's round edge (its centre), or a face (planar: the midplane of its "
+            "own extent; round: whichever of its rims lies furthest along the normal). "
+            "Two points or faces give the midplane between them. Same point rule the "
             "FreeCAD CAM WCS add-on uses."
         )
         self.btn_offset_pick.clicked.connect(self.pick_offset_point)
@@ -476,10 +477,11 @@ class _PanelMixin:
 
     def pick_offset_point(self):
         """'From Selection' button: reads the current 3D selection, same point rule as
-        freecad-cam-wcs's _point() (see geometry.py's anchor_point/_is_round_shape), and
-        moves the plane along its normal so it passes through that point."""
+        freecad-cam-wcs's _point() (see geometry.py's anchor_position/_is_round_shape), and
+        moves the plane along its normal to that point. Two points (or faces) give the
+        midplane between them; a face alone gives the midplane of that face."""
         sel = Gui.Selection.getSelectionEx()
-        points = []
+        anchors = []
         for s in sel:
             obj = s.Object
             for sub in (s.SubElementNames or ()):
@@ -490,23 +492,27 @@ class _PanelMixin:
                 except Exception:
                     continue
                 if sub.startswith("Vertex"):
-                    points.append((obj, sub))
-                elif sub.startswith(("Edge", "Face")) and _is_round_shape(shape):
-                    points.append((obj, sub))
-        if len(points) != 1:
+                    anchors.append((obj, sub))
+                elif sub.startswith("Edge") and _is_round_shape(shape):
+                    anchors.append((obj, sub))
+                elif sub.startswith("Face"):
+                    anchors.append((obj, sub))
+        if len(anchors) not in (1, 2):
             QMessageBox.warning(
                 None, "Live Section",
-                "Select one point first: a vertex, a hole's or boss's round edge (its "
-                "centre), or its round face (a cylinder or cone)."
+                "Select one or two points first: a vertex, a hole's or boss's round edge "
+                "(its centre), or a face (planar: the midplane of its own extent; round: "
+                "whichever of its rims lies furthest along the normal). Two give the "
+                "midplane between them."
             )
             return
         _, normal, _, _ = self.get_plane()
         try:
-            point = anchor_point(*points[0], normal)
+            positions = [anchor_position(obj, sub, normal) for obj, sub in anchors]
         except Exception as e:
             QMessageBox.warning(None, "Live Section", f"Could not use that selection: {e}")
             return
-        offset_val = normal.dot(point - self.bbox.Center)
+        offset_val = sum(positions) / len(positions) - normal.dot(self.bbox.Center)
         offset_val = max(-self.offset_range, min(self.offset_range, offset_val))
         self.offset_spin.setValue(offset_val)
 
