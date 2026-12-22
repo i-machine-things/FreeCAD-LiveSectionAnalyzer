@@ -1801,9 +1801,10 @@ class _PanelMixin:
         self.btn_offset_pick = QPushButton("⌖ From Selection")
         self.btn_offset_pick.setMinimumWidth(0)
         self.btn_offset_pick.setToolTip(
-            "Sets Offset so the plane passes through a point selected in the 3D view first: "
-            "a vertex, a hole's or boss's round edge (its centre), or its round face (a "
-            "cylinder or cone, where its axis meets the plane) - the same point rule the "
+            "Sets Offset from what is selected in the 3D view first - a vertex, a hole's "
+            "or boss's round edge (its centre), or a face (planar: the midplane of its "
+            "own extent; round: whichever of its rims lies furthest along the normal). "
+            "Two points or faces give the midplane between them. Same point rule the "
             "FreeCAD CAM WCS add-on uses."
         )
         self.btn_offset_pick.clicked.connect(self.pick_offset_point)
@@ -2152,10 +2153,11 @@ class _PanelMixin:
 
     def pick_offset_point(self):
         """'From Selection' button: reads the current 3D selection, same point rule as
-        freecad-cam-wcs's _point() (see geometry.py's anchor_point/_is_round_shape), and
-        moves the plane along its normal so it passes through that point."""
+        freecad-cam-wcs's _point() (see geometry.py's anchor_position/_is_round_shape), and
+        moves the plane along its normal to that point. Two points (or faces) give the
+        midplane between them; a face alone gives the midplane of that face."""
         sel = Gui.Selection.getSelectionEx()
-        points = []
+        anchors = []
         for s in sel:
             obj = s.Object
             for sub in (s.SubElementNames or ()):
@@ -2166,23 +2168,27 @@ class _PanelMixin:
                 except Exception:
                     continue
                 if sub.startswith("Vertex"):
-                    points.append((obj, sub))
-                elif sub.startswith(("Edge", "Face")) and _is_round_shape(shape):
-                    points.append((obj, sub))
-        if len(points) != 1:
+                    anchors.append((obj, sub))
+                elif sub.startswith("Edge") and _is_round_shape(shape):
+                    anchors.append((obj, sub))
+                elif sub.startswith("Face"):
+                    anchors.append((obj, sub))
+        if len(anchors) not in (1, 2):
             QMessageBox.warning(
                 None, "Live Section",
-                "Select one point first: a vertex, a hole's or boss's round edge (its "
-                "centre), or its round face (a cylinder or cone)."
+                "Select one or two points first: a vertex, a hole's or boss's round edge "
+                "(its centre), or a face (planar: the midplane of its own extent; round: "
+                "whichever of its rims lies furthest along the normal). Two give the "
+                "midplane between them."
             )
             return
         _, normal, _, _ = self.get_plane()
         try:
-            point = anchor_point(*points[0], normal)
+            positions = [anchor_position(obj, sub, normal) for obj, sub in anchors]
         except Exception as e:
             QMessageBox.warning(None, "Live Section", f"Could not use that selection: {e}")
             return
-        offset_val = normal.dot(point - self.bbox.Center)
+        offset_val = sum(positions) / len(positions) - normal.dot(self.bbox.Center)
         offset_val = max(-self.offset_range, min(self.offset_range, offset_val))
         self.offset_spin.setValue(offset_val)
 
@@ -2390,24 +2396,33 @@ def _is_round_shape(shape):
     return isinstance(curve, (Part.Circle, Part.ArcOfCircle, Part.Ellipse, Part.ArcOfEllipse))
 
 
-def anchor_point(obj, sub, plane_normal):
-    """The point (obj, sub) stands for, for the Offset "From Selection" pick: a vertex's own
-    point; a round edge's (a hole's rim, a boss's base) centre; for a round face (a hole or
-    boss) the centre of whichever of its round rims lies furthest along plane_normal (the
-    direction Offset moves in) - e.g. a boss's far cap, or a hole's mouth. Same point rule as
-    freecad-cam-wcs's _point(), without a second reference face: this tool has no separate
-    orientation pick, only the one offset."""
+def anchor_position(obj, sub, plane_normal):
+    """The position along plane_normal (the direction Offset moves in) that (obj, sub)
+    stands for, for the Offset "From Selection" pick:
+      - a vertex: its own position;
+      - a round edge (a hole's rim, a boss's base): its centre's position;
+      - a round face (a hole or boss): whichever of its round rims lies furthest along
+        plane_normal - e.g. a boss's far cap, or a hole's mouth;
+      - any other face (normally planar): the midpoint of its own extent along
+        plane_normal - its "midplane", the plane that bisects it along the offset
+        direction, same position regardless of how it is tilted to that direction.
+    Picking two anchors averages their two positions: the midplane between them. Same
+    point rule as freecad-cam-wcs's _point(), without a second reference face: this tool
+    has no separate orientation pick, only the one offset."""
     shape = obj.Shape.getElement(sub)
     if sub.startswith("Vertex"):
-        return App.Vector(shape.Point)
+        return App.Vector(shape.Point).dot(plane_normal)
     if sub.startswith("Edge"):
-        return App.Vector(shape.Curve.Center)
+        return App.Vector(shape.Curve.Center).dot(plane_normal)
+    if not _is_round_shape(shape):
+        positions = [App.Vector(v.Point).dot(plane_normal) for v in shape.Vertexes]
+        return (min(positions) + max(positions)) / 2
     centre = App.Vector(shape.Surface.Center)
     axis = App.Vector(shape.Surface.Axis).normalize()
     rims = [App.Vector(e.Curve.Center) for e in shape.Edges if _is_round_shape(e)]
     if not rims:
         rims = [centre + axis * (App.Vector(v.Point) - centre).dot(axis) for v in shape.Vertexes]
-    return max(rims, key=lambda end: end.dot(plane_normal))
+    return max(r.dot(plane_normal) for r in rims)
 
 
 class _GeometryMixin:

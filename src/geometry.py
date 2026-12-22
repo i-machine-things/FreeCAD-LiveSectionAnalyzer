@@ -12,24 +12,33 @@ def _is_round_shape(shape):
     return isinstance(curve, (Part.Circle, Part.ArcOfCircle, Part.Ellipse, Part.ArcOfEllipse))
 
 
-def anchor_point(obj, sub, plane_normal):
-    """The point (obj, sub) stands for, for the Offset "From Selection" pick: a vertex's own
-    point; a round edge's (a hole's rim, a boss's base) centre; for a round face (a hole or
-    boss) the centre of whichever of its round rims lies furthest along plane_normal (the
-    direction Offset moves in) - e.g. a boss's far cap, or a hole's mouth. Same point rule as
-    freecad-cam-wcs's _point(), without a second reference face: this tool has no separate
-    orientation pick, only the one offset."""
+def anchor_position(obj, sub, plane_normal):
+    """The position along plane_normal (the direction Offset moves in) that (obj, sub)
+    stands for, for the Offset "From Selection" pick:
+      - a vertex: its own position;
+      - a round edge (a hole's rim, a boss's base): its centre's position;
+      - a round face (a hole or boss): whichever of its round rims lies furthest along
+        plane_normal - e.g. a boss's far cap, or a hole's mouth;
+      - any other face (normally planar): the midpoint of its own extent along
+        plane_normal - its "midplane", the plane that bisects it along the offset
+        direction, same position regardless of how it is tilted to that direction.
+    Picking two anchors averages their two positions: the midplane between them. Same
+    point rule as freecad-cam-wcs's _point(), without a second reference face: this tool
+    has no separate orientation pick, only the one offset."""
     shape = obj.Shape.getElement(sub)
     if sub.startswith("Vertex"):
-        return App.Vector(shape.Point)
+        return App.Vector(shape.Point).dot(plane_normal)
     if sub.startswith("Edge"):
-        return App.Vector(shape.Curve.Center)
+        return App.Vector(shape.Curve.Center).dot(plane_normal)
+    if not _is_round_shape(shape):
+        positions = [App.Vector(v.Point).dot(plane_normal) for v in shape.Vertexes]
+        return (min(positions) + max(positions)) / 2
     centre = App.Vector(shape.Surface.Center)
     axis = App.Vector(shape.Surface.Axis).normalize()
     rims = [App.Vector(e.Curve.Center) for e in shape.Edges if _is_round_shape(e)]
     if not rims:
         rims = [centre + axis * (App.Vector(v.Point) - centre).dot(axis) for v in shape.Vertexes]
-    return max(rims, key=lambda end: end.dot(plane_normal))
+    return max(r.dot(plane_normal) for r in rims)
 
 
 class _GeometryMixin:
