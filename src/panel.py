@@ -487,21 +487,37 @@ class _PanelMixin:
         midplane between them; a face alone gives the midplane of that face."""
         sel = Gui.Selection.getSelectionEx()
         anchors = []
+        global_shapes = {}  # obj.Name -> self._global_shape(obj), cached per selected object
         for s in sel:
             obj = s.Object
             for sub in (s.SubElementNames or ()):
                 if not sub:
                     continue
+                # self._global_shape(obj), not obj.Shape.getElement(sub) or even
+                # Gui.Selection's own SubObjects: neither applies the placement of a Link,
+                # App::Part or Assembly the selection sits in (confirmed empirically - a
+                # vertex of a box moved 100 mm by its parent App::Part still reports its
+                # un-placed, local position either way), so a selection inside one would be
+                # read in a different frame than self.bbox (built via this same
+                # _global_shape for every scene target).
+                if obj.Name not in global_shapes:
+                    try:
+                        global_shapes[obj.Name] = self._global_shape(obj)
+                    except Exception:
+                        global_shapes[obj.Name] = None
+                full = global_shapes[obj.Name]
+                if full is None:
+                    continue
                 try:
-                    shape = obj.Shape.getElement(sub)
+                    shape = full.getElement(sub)
                 except Exception:
                     continue
                 if sub.startswith("Vertex"):
-                    anchors.append((obj, sub))
+                    anchors.append((sub, shape))
                 elif sub.startswith("Edge") and _is_round_shape(shape):
-                    anchors.append((obj, sub))
+                    anchors.append((sub, shape))
                 elif sub.startswith("Face"):
-                    anchors.append((obj, sub))
+                    anchors.append((sub, shape))
         if len(anchors) not in (1, 2):
             QMessageBox.warning(
                 None, "Live Section",
@@ -513,12 +529,19 @@ class _PanelMixin:
             return
         _, normal, _, _ = self.get_plane()
         try:
-            positions = [anchor_position(obj, sub, normal) for obj, sub in anchors]
+            positions = [anchor_position(shape, sub, normal) for sub, shape in anchors]
         except Exception as e:
             QMessageBox.warning(None, "Live Section", f"Could not use that selection: {e}")
             return
         offset_val = sum(positions) / len(positions) - normal.dot(self.bbox.Center)
-        offset_val = max(-self.offset_range, min(self.offset_range, offset_val))
+        if abs(offset_val) > self.offset_range:
+            QMessageBox.warning(
+                None, "Live Section",
+                f"That point is {abs(offset_val):.1f} mm from the bounding-box centre "
+                f"along the normal, past Offset's range (±{self.offset_range:.1f} mm). "
+                "Offset was not changed."
+            )
+            return
         self.offset_spin.setValue(offset_val)
 
     # ------------------------------------------------------------------
