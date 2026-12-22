@@ -1792,10 +1792,23 @@ class _PanelMixin:
 
         layout.addLayout(offset_layout)
 
+        range_layout = QHBoxLayout()
         range_label = QLabel(f"<i>Range: ±{self.offset_range:.1f} mm</i>")
         range_label.setStyleSheet("color: #666; font-size: 10px;")
         range_label.setToolTip("Based on the object size")
-        layout.addWidget(range_label)
+        range_layout.addWidget(range_label)
+        range_layout.addStretch()
+        self.btn_offset_pick = QPushButton("⌖ From Selection")
+        self.btn_offset_pick.setMinimumWidth(0)
+        self.btn_offset_pick.setToolTip(
+            "Sets Offset so the plane passes through a point selected in the 3D view first: "
+            "a vertex, a hole's or boss's round edge (its centre), or its round face (a "
+            "cylinder or cone, where its axis meets the plane) - the same point rule the "
+            "FreeCAD CAM WCS add-on uses."
+        )
+        self.btn_offset_pick.clicked.connect(self.pick_offset_point)
+        range_layout.addWidget(self.btn_offset_pick)
+        layout.addLayout(range_layout)
 
         # Background (part of the Section Plane group)
         trans_layout = QHBoxLayout()
@@ -2137,6 +2150,42 @@ class _PanelMixin:
         self.slider.setValue(slider_value)
         self.slider.blockSignals(False)
 
+    def pick_offset_point(self):
+        """'From Selection' button: reads the current 3D selection, same point rule as
+        freecad-cam-wcs's _point() (see geometry.py's anchor_point/_is_round_shape), and
+        moves the plane along its normal so it passes through that point."""
+        sel = Gui.Selection.getSelectionEx()
+        points = []
+        for s in sel:
+            obj = s.Object
+            for sub in (s.SubElementNames or ()):
+                if not sub:
+                    continue
+                try:
+                    shape = obj.Shape.getElement(sub)
+                except Exception:
+                    continue
+                if sub.startswith("Vertex"):
+                    points.append((obj, sub))
+                elif sub.startswith(("Edge", "Face")) and _is_round_shape(shape):
+                    points.append((obj, sub))
+        if len(points) != 1:
+            QMessageBox.warning(
+                None, "Live Section",
+                "Select one point first: a vertex, a hole's or boss's round edge (its "
+                "centre), or its round face (a cylinder or cone)."
+            )
+            return
+        _, normal, _, _ = self.get_plane()
+        try:
+            point = anchor_point(*points[0], normal)
+        except Exception as e:
+            QMessageBox.warning(None, "Live Section", f"Could not use that selection: {e}")
+            return
+        offset_val = normal.dot(point - self.bbox.Center)
+        offset_val = max(-self.offset_range, min(self.offset_range, offset_val))
+        self.offset_spin.setValue(offset_val)
+
     # ------------------------------------------------------------------
     # Gizmo
     # ------------------------------------------------------------------
@@ -2325,6 +2374,40 @@ class _PanelMixin:
             elif not t.checked and t.bg_feat is not None:
                 self._release(t)
 
+
+
+def _is_round_shape(shape):
+    """Whether a face or edge is a hole's or a boss's: a cylinder/cone face (its wall), or
+    a circle/arc/ellipse edge (its rim). Same test as freecad-cam-wcs's _round()."""
+    if isinstance(shape, Part.Face):
+        return isinstance(shape.Surface, (Part.Cylinder, Part.Cone))
+    if getattr(shape, "Degenerated", False):
+        return False
+    try:
+        curve = shape.Curve
+    except Exception:
+        return False
+    return isinstance(curve, (Part.Circle, Part.ArcOfCircle, Part.Ellipse, Part.ArcOfEllipse))
+
+
+def anchor_point(obj, sub, plane_normal):
+    """The point (obj, sub) stands for, for the Offset "From Selection" pick: a vertex's own
+    point; a round edge's (a hole's rim, a boss's base) centre; for a round face (a hole or
+    boss) the centre of whichever of its round rims lies furthest along plane_normal (the
+    direction Offset moves in) - e.g. a boss's far cap, or a hole's mouth. Same point rule as
+    freecad-cam-wcs's _point(), without a second reference face: this tool has no separate
+    orientation pick, only the one offset."""
+    shape = obj.Shape.getElement(sub)
+    if sub.startswith("Vertex"):
+        return App.Vector(shape.Point)
+    if sub.startswith("Edge"):
+        return App.Vector(shape.Curve.Center)
+    centre = App.Vector(shape.Surface.Center)
+    axis = App.Vector(shape.Surface.Axis).normalize()
+    rims = [App.Vector(e.Curve.Center) for e in shape.Edges if _is_round_shape(e)]
+    if not rims:
+        rims = [centre + axis * (App.Vector(v.Point) - centre).dot(axis) for v in shape.Vertexes]
+    return max(rims, key=lambda end: end.dot(plane_normal))
 
 
 class _GeometryMixin:

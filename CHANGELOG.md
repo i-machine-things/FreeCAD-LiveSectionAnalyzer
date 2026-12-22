@@ -4,6 +4,7 @@
 
 - The toolbar button is now added automatically the first time the macro runs, so later launches no longer need Macro -> Run Macro ([#9](https://github.com/sedatkrn/FreeCAD-LiveSectionAnalyzer/issues/9)). Tried once only; removing it again does not bring it back on its own.
 - The **+/− Toolbar** button moved out of the panel header into a new collapsible **Settings** section at the bottom (a checkbox there adds or removes it).
+- **Offset: "⌖ From Selection"** sets the offset so the plane passes through a point picked in the 3D view first: a vertex, a hole's or boss's round edge (its centre), or its round face (a cylinder or cone, where its axis meets the plane) - the same point rule the FreeCAD CAM WCS add-on uses.
 
 ## 0.8.1 – 2026-10-30
 

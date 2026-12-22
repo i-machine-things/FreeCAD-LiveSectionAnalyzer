@@ -121,10 +121,23 @@ class _PanelMixin:
 
         layout.addLayout(offset_layout)
 
+        range_layout = QHBoxLayout()
         range_label = QLabel(f"<i>Range: ±{self.offset_range:.1f} mm</i>")
         range_label.setStyleSheet("color: #666; font-size: 10px;")
         range_label.setToolTip("Based on the object size")
-        layout.addWidget(range_label)
+        range_layout.addWidget(range_label)
+        range_layout.addStretch()
+        self.btn_offset_pick = QPushButton("⌖ From Selection")
+        self.btn_offset_pick.setMinimumWidth(0)
+        self.btn_offset_pick.setToolTip(
+            "Sets Offset so the plane passes through a point selected in the 3D view first: "
+            "a vertex, a hole's or boss's round edge (its centre), or its round face (a "
+            "cylinder or cone, where its axis meets the plane) - the same point rule the "
+            "FreeCAD CAM WCS add-on uses."
+        )
+        self.btn_offset_pick.clicked.connect(self.pick_offset_point)
+        range_layout.addWidget(self.btn_offset_pick)
+        layout.addLayout(range_layout)
 
         # Background (part of the Section Plane group)
         trans_layout = QHBoxLayout()
@@ -465,6 +478,42 @@ class _PanelMixin:
         self.slider.blockSignals(True)
         self.slider.setValue(slider_value)
         self.slider.blockSignals(False)
+
+    def pick_offset_point(self):
+        """'From Selection' button: reads the current 3D selection, same point rule as
+        freecad-cam-wcs's _point() (see geometry.py's anchor_point/_is_round_shape), and
+        moves the plane along its normal so it passes through that point."""
+        sel = Gui.Selection.getSelectionEx()
+        points = []
+        for s in sel:
+            obj = s.Object
+            for sub in (s.SubElementNames or ()):
+                if not sub:
+                    continue
+                try:
+                    shape = obj.Shape.getElement(sub)
+                except Exception:
+                    continue
+                if sub.startswith("Vertex"):
+                    points.append((obj, sub))
+                elif sub.startswith(("Edge", "Face")) and _is_round_shape(shape):
+                    points.append((obj, sub))
+        if len(points) != 1:
+            QMessageBox.warning(
+                None, "Live Section",
+                "Select one point first: a vertex, a hole's or boss's round edge (its "
+                "centre), or its round face (a cylinder or cone)."
+            )
+            return
+        _, normal, _, _ = self.get_plane()
+        try:
+            point = anchor_point(*points[0], normal)
+        except Exception as e:
+            QMessageBox.warning(None, "Live Section", f"Could not use that selection: {e}")
+            return
+        offset_val = normal.dot(point - self.bbox.Center)
+        offset_val = max(-self.offset_range, min(self.offset_range, offset_val))
+        self.offset_spin.setValue(offset_val)
 
     # ------------------------------------------------------------------
     # Gizmo
