@@ -6,9 +6,9 @@
   <date>2026-10-30</date>
   <maintainer email="sedatkuran@gmail.com">Sedat Kuran</maintainer>
   <license file="LICENSE">MIT</license>
-  <url type="repository" branch="main">https://github.com/sedatkrn/FreeCAD-LiveSectionAnalyzer</url>
-  <url type="bugtracker">https://github.com/sedatkrn/FreeCAD-LiveSectionAnalyzer/issues</url>
-  <url type="readme">https://github.com/sedatkrn/FreeCAD-LiveSectionAnalyzer/raw/main/README.md</url>
+  <url type="repository" branch="experiment/workbench-addon">https://github.com/i-machine-things/FreeCAD-LiveSectionAnalyzer</url>
+  <url type="bugtracker">https://github.com/i-machine-things/FreeCAD-LiveSectionAnalyzer/issues</url>
+  <url type="readme">https://github.com/i-machine-things/FreeCAD-LiveSectionAnalyzer/raw/experiment/workbench-addon/README.md</url>
   <icon>docs/icon.png</icon>
   <content>
     <macro>
