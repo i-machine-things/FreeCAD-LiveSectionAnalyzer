@@ -19,11 +19,6 @@ class _PanelMixin:
             "<span style='color: #777; font-size: 10px;'>v%s</span>" % VERSION
         )
         header.addWidget(title, 1)
-        self.btn_toolbar = QToolButton()
-        self.btn_toolbar.setAutoRaise(True)
-        self.btn_toolbar.clicked.connect(self.toggle_toolbar)
-        self._sync_toolbar_button()
-        header.addWidget(self.btn_toolbar)
         root.addLayout(header)
 
         def section(title, expanded=True):
@@ -256,6 +251,18 @@ class _PanelMixin:
         hatch_point_layout.addStretch()
         layout.addLayout(hatch_point_layout)
 
+        # --- SETTINGS ---
+        layout = section("Settings", expanded=False)
+
+        self.chk_toolbar = QCheckBox("Toolbar button (all workbenches)")
+        self.chk_toolbar.setToolTip(
+            f"Adds a '{TOOLBAR_NAME}' toolbar with a button for this macro (shortcut "
+            f"{TOOLBAR_SHORTCUT} if free), added automatically the first time this macro "
+            f"runs. Untick to remove it.")
+        self._sync_toolbar_checkbox()
+        self.chk_toolbar.toggled.connect(self.toggle_toolbar)
+        layout.addWidget(self.chk_toolbar)
+
         # --- FREEZE BUTTON ---
         self.btn_freeze = QPushButton("❄️ Freeze Section")
         self.btn_freeze.setToolTip("Simple copy of the section, in its own folder")
@@ -338,29 +345,27 @@ class _PanelMixin:
         panel_layout.addWidget(self.btn_close)
         self.panel = panel
 
-    def _sync_toolbar_button(self):
+    def _sync_toolbar_checkbox(self):
         try:
             on = toolbar_installed()
         except Exception:
             on = False
-        self.btn_toolbar.setText("− Toolbar" if on else "+ Toolbar")
-        self.btn_toolbar.setToolTip(
-            f"Remove the '{TOOLBAR_NAME}' toolbar" if on else
-            f"Add a '{TOOLBAR_NAME}' toolbar with a button for this macro (all workbenches, "
-            f"shortcut {TOOLBAR_SHORTCUT} if free)")
+        self.chk_toolbar.blockSignals(True)
+        self.chk_toolbar.setChecked(on)
+        self.chk_toolbar.blockSignals(False)
 
-    def toggle_toolbar(self):
+    def toggle_toolbar(self, checked):
         try:
-            if toolbar_installed():
-                uninstall_toolbar()
-                App.Console.PrintMessage(f"Live Section: '{TOOLBAR_NAME}' toolbar removed.\n")
-            else:
+            if checked:
                 cmd, key = install_toolbar()
                 note = f", shortcut {key}" if key else f" ({TOOLBAR_SHORTCUT} is taken, no shortcut)"
                 App.Console.PrintMessage(f"Live Section: '{TOOLBAR_NAME}' toolbar added{note}.\n")
+            else:
+                uninstall_toolbar()
+                App.Console.PrintMessage(f"Live Section: '{TOOLBAR_NAME}' toolbar removed.\n")
         except Exception as e:
             QMessageBox.warning(None, "Live Section", f"Could not change the toolbar: {e}")
-        self._sync_toolbar_button()
+        self._sync_toolbar_checkbox()
 
     def show_panel(self):
         """Show the options in the Tasks panel (default) or as a dock window."""
