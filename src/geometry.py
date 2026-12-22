@@ -12,26 +12,38 @@ def _is_round_shape(shape):
     return isinstance(curve, (Part.Circle, Part.ArcOfCircle, Part.Ellipse, Part.ArcOfEllipse))
 
 
-def anchor_position(obj, sub, plane_normal):
-    """The position along plane_normal (the direction Offset moves in) that (obj, sub)
-    stands for, for the Offset "From Selection" pick:
+def anchor_position(shape, sub, plane_normal):
+    """The position along plane_normal (the direction Offset moves in) that shape stands
+    for, for the Offset "From Selection" pick. shape must already be in document (global)
+    coordinates: self._global_shape(obj).getElement(sub) (see panel.py's
+    pick_offset_point), not obj.Shape.getElement(sub) and not Gui.Selection's own
+    SubObjects - neither applies the placement of any Link, App::Part or Assembly
+    container the selection sits in (confirmed empirically, not just by reading the
+    docs), so picking inside one would read a different frame than self.bbox, which is
+    itself built from every scene target's _global_shape. sub classifies shape (its
+    SubElementNames entry):
       - a vertex: its own position;
       - a round edge (a hole's rim, a boss's base): its centre's position;
       - a round face (a hole or boss): whichever of its round rims lies furthest along
         plane_normal - e.g. a boss's far cap, or a hole's mouth;
       - any other face (normally planar): the midpoint of its own extent along
         plane_normal - its "midplane", the plane that bisects it along the offset
-        direction, same position regardless of how it is tilted to that direction.
+        direction, same position regardless of how it is tilted to that direction. The
+        extent is sampled along every edge (discretized, so curved boundaries count too),
+        not just at vertices: a face with an arced edge can have its extremum there.
     Picking two anchors averages their two positions: the midplane between them. Same
     point rule as freecad-cam-wcs's _point(), without a second reference face: this tool
     has no separate orientation pick, only the one offset."""
-    shape = obj.Shape.getElement(sub)
     if sub.startswith("Vertex"):
         return App.Vector(shape.Point).dot(plane_normal)
     if sub.startswith("Edge"):
         return App.Vector(shape.Curve.Center).dot(plane_normal)
     if not _is_round_shape(shape):
-        positions = [App.Vector(v.Point).dot(plane_normal) for v in shape.Vertexes]
+        positions = [
+            App.Vector(p).dot(plane_normal)
+            for edge in shape.Edges
+            for p in edge.discretize(Number=32)
+        ]
         return (min(positions) + max(positions)) / 2
     centre = App.Vector(shape.Surface.Center)
     axis = App.Vector(shape.Surface.Axis).normalize()
