@@ -1476,8 +1476,13 @@ class _SceneMixin:
                 pass
         return target, self._solid_or_compound(shape)
 
-    def _global_shape(self, obj):
-        """Shape of a scene object with the placements of all its parents.
+    def _global_shape_full(self, obj):
+        """obj's shape with the placements of all its parents, keeping every sub-shape
+        (compounds included) so subelement names (Vertex/Edge/Face indices) still line
+        up with the original obj.Shape - unlike _global_shape(), which narrows a
+        one-solid compound to that solid (right for picking scene targets, wrong for
+        resolving a selected subelement that isn't part of that solid: it would be
+        dropped, or a different element could end up with its name).
 
         The parent placements are multiplied here instead of resolving a subname
         path with Part.getShape(): for parts inside an Assembly::AssemblyLink that
@@ -1498,7 +1503,12 @@ class _SceneMixin:
             if pl is not None:
                 shape.Placement = pl.multiply(shape.Placement)
             cur = parent
-        return self._solid_or_compound(shape)
+        return shape
+
+    def _global_shape(self, obj):
+        """Shape of a scene object with the placements of all its parents, narrowed to
+        its one solid when it is a compound of exactly one (see _global_shape_full)."""
+        return self._solid_or_compound(self._global_shape_full(obj))
 
     def _scene_targets(self, skip_keys=()):
         """Visible solids of the active document (not the macro's own objects)."""
@@ -2158,22 +2168,26 @@ class _PanelMixin:
         midplane between them; a face alone gives the midplane of that face."""
         sel = Gui.Selection.getSelectionEx()
         anchors = []
-        global_shapes = {}  # obj.Name -> self._global_shape(obj), cached per selected object
+        picked = 0  # every non-empty sub the user selected, supported or not
+        global_shapes = {}  # obj.Name -> self._global_shape_full(obj), cached per object
         for s in sel:
             obj = s.Object
             for sub in (s.SubElementNames or ()):
                 if not sub:
                     continue
-                # self._global_shape(obj), not obj.Shape.getElement(sub) or even
-                # Gui.Selection's own SubObjects: neither applies the placement of a Link,
-                # App::Part or Assembly the selection sits in (confirmed empirically - a
-                # vertex of a box moved 100 mm by its parent App::Part still reports its
-                # un-placed, local position either way), so a selection inside one would be
-                # read in a different frame than self.bbox (built via this same
-                # _global_shape for every scene target).
+                picked += 1
+                # self._global_shape_full(obj): applies the placement of a Link, App::Part
+                # or Assembly the selection sits in - obj.Shape.getElement(sub) and even
+                # Gui.Selection's own SubObjects do not (confirmed empirically - a vertex
+                # of a box moved 100 mm by its parent App::Part still reports its
+                # un-placed, local position either way), so a selection inside one would
+                # be read in a different frame than self.bbox (built the same way for
+                # every scene target). The "_full" variant (not _global_shape) keeps the
+                # complete topology, so sub's index still names the right thing even when
+                # obj.Shape is a compound _global_shape would otherwise narrow to one solid.
                 if obj.Name not in global_shapes:
                     try:
-                        global_shapes[obj.Name] = self._global_shape(obj)
+                        global_shapes[obj.Name] = self._global_shape_full(obj)
                     except Exception:
                         global_shapes[obj.Name] = None
                 full = global_shapes[obj.Name]
@@ -2189,7 +2203,10 @@ class _PanelMixin:
                     anchors.append((sub, shape))
                 elif sub.startswith("Face"):
                     anchors.append((sub, shape))
-        if len(anchors) not in (1, 2):
+        # Every selected sub must be usable: a round edge alongside an unsupported
+        # straight one silently picking just the round edge would move Offset to a
+        # single point, not the midplane the user was actually asking for.
+        if len(anchors) not in (1, 2) or len(anchors) != picked:
             QMessageBox.warning(
                 None, "Live Section",
                 "Select one or two points first: a vertex, a hole's or boss's round edge "
@@ -2208,8 +2225,7 @@ class _PanelMixin:
         if abs(offset_val) > self.offset_range:
             QMessageBox.warning(
                 None, "Live Section",
-                f"That point is {abs(offset_val):.1f} mm from the bounding-box centre "
-                f"along the normal, past Offset's range (±{self.offset_range:.1f} mm). "
+                f"That point is past Offset's range (±{self.offset_range:.1f} mm). "
                 "Offset was not changed."
             )
             return
