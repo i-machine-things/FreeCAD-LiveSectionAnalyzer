@@ -123,13 +123,24 @@ class LiveSectionAnalyzer(_SceneMixin, _PanelMixin, _GeometryMixin, _MeshSection
     # Main update
     # ------------------------------------------------------------------
     def _overlay_pose(self, normal, flip, use_clip):
-        """Offset of the in-plane overlays (see OVERLAY_OFFSET_REL)."""
+        """Offset of the in-plane overlays (see OVERLAY_OFFSET_REL).
+
+        Clip mode's kept (visible) side depends on CLIP_KEEP_NEGATIVE, matching set_clip().
+        Boolean mode's kept side does not: compute_cut_solid()'s cutter always removes
+        +normal when flip is False and -normal when flip is True, regardless of
+        CLIP_KEEP_NEGATIVE, so the overlay's "just in front of the cut face" offset must be
+        derived from flip alone - deriving it from the same CLIP_KEEP_NEGATIVE-dependent
+        `keep` as clip mode only happens to work for the default CLIP_KEEP_NEGATIVE=True;
+        with it False, the overlay would land back inside the solid.
+        """
         eps = max(self.x_len, self.y_len, self.z_len) * OVERLAY_OFFSET_REL
-        keep = App.Vector(normal)
-        if CLIP_KEEP_NEGATIVE != bool(flip):
-            keep = App.Vector(-keep.x, -keep.y, -keep.z)    # side that stays visible
-        # clip mode: just inside the kept half; boolean mode: just in front of the cut face
-        return App.Placement(keep * (eps if use_clip else -eps), App.Rotation())
+        if use_clip:
+            keep = App.Vector(normal)
+            if CLIP_KEEP_NEGATIVE != bool(flip):
+                keep = App.Vector(-keep.x, -keep.y, -keep.z)    # side that stays visible
+            return App.Placement(keep * eps, App.Rotation())
+        removed = App.Vector(-normal.x, -normal.y, -normal.z) if flip else App.Vector(normal)
+        return App.Placement(removed * eps, App.Rotation())
 
     def update_section(self, force_exact=False):
         if self._closed or not self.targets:
