@@ -57,7 +57,14 @@ I will maintain the addon.
 1. Download [`macro/LiveSectionAnalyzer.FCMacro`](macro/LiveSectionAnalyzer.FCMacro).
 2. Copy it into your FreeCAD macro folder (**Macro → Macros…** shows the path; on Linux typically `~/.local/share/FreeCAD/v1-1/Macro/` (FreeCAD 1.1)).
 3. Run it from **Macro → Macros…**.
-4. Optional: press **+ Toolbar** in the panel header. A *Live Section* toolbar with the macro's button appears in every workbench, with the shortcut **Shift+S** if no other command uses it. The same button removes it again.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ce1bbc0482779ecf016fd3a86dd426d2687b069f49e3ed2e8c317bf9d79cebb8 -->
+
+On the first run, the macro automatically attempts to add a *Live Section* toolbar with a button in every workbench. When a new command is created, **Shift+S** is assigned if available. To remove or add it again, expand **Settings** in the panel and clear or select **Toolbar button (all workbenches)**. It will not be reinstalled automatically after removal.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Usage
 

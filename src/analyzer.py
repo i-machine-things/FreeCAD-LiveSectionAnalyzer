@@ -2,6 +2,7 @@ class LiveSectionAnalyzer(_SceneMixin, _PanelMixin, _GeometryMixin, _MeshSection
                           QDockWidget):
     def __init__(self):
         super().__init__()
+        ensure_toolbar_auto_installed()
         self.setWindowTitle("Interactive Section Analysis")
         self.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
 

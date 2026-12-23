@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0 – 2026-12-22
+
+- The toolbar button is now added automatically the first time the macro runs, so later launches no longer need Macro -> Run Macro ([#9](https://github.com/sedatkrn/FreeCAD-LiveSectionAnalyzer/issues/9)). Tried once only; removing it again does not bring it back on its own.
+- The **+/− Toolbar** button moved out of the panel header into a new collapsible **Settings** section at the bottom (a checkbox there adds or removes it).
+
 ## 0.8.1 – 2026-10-30
 
 - Faster dragging on big models: the triangles are grouped along the plane normal, so an update no longer scans the whole mesh, the fill is computed without a slabs-by-edges table, and the panel waits less between drag updates.

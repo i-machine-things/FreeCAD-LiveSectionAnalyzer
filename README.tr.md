@@ -36,7 +36,14 @@
 1. [`macro/LiveSectionAnalyzer.FCMacro`](macro/LiveSectionAnalyzer.FCMacro) dosyasını indirin.
 2. FreeCAD makro klasörüne kopyalayın (**Makro → Makrolar…** yolu gösterir; Linux'ta genelde `~/.local/share/FreeCAD/v1-1/Macro/` (FreeCAD 1.1)).
 3. **Makro → Makrolar…** üzerinden çalıştırın.
-4. İsteğe bağlı: paneldeki **+ Toolbar** düğmesine basın. Her workbench'te görünen bir *Live Section* araç çubuğu ve düğmesi eklenir; **Shift+S** boştaysa kısayol olarak atanır. Aynı düğme kaldırır.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:62cb1cfca7268c93ffcc9d72eaacbace496b3cef6e4404d3962d04db55fa39ca -->
+
+Makro ilk çalıştırıldığında her workbench'te görünen düğmeli bir *Live Section* araç çubuğunu otomatik olarak eklemeyi dener. Yeni bir komut oluşturulduğunda **Shift+S** boşsa kısayol olarak atanır. Araç çubuğunu kaldırmak veya yeniden eklemek için panelde **Settings** bölümünü açın ve **Toolbar button (all workbenches)** kutusundaki işareti kaldırın veya kutuyu işaretleyin. Kaldırdıktan sonra araç çubuğu otomatik olarak yeniden eklenmez.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Gelecek planlar için: [docs/ROADMAP.md](docs/ROADMAP.md)
 

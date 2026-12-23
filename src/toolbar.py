@@ -5,6 +5,7 @@
 TOOLBAR_NAME = "Live Section"
 TOOLBAR_SHORTCUT = "Shift+S"      # only assigned when no other command uses it
 _TOOLBAR_PARAM = "User parameter:BaseApp/Workbench/Global/Toolbar"
+_PREF_PARAM = "User parameter:BaseApp/Preferences/Mod/LiveSectionAnalyzer"
 _MACRO_FILE = globals().get("__file__")
 
 
@@ -90,5 +91,22 @@ def uninstall_toolbar():
         if cmd is not None:
             Gui.Command.removeCustomCommand(cmd)
     _reload_toolbars()
+
+
+def ensure_toolbar_auto_installed():
+    """Add the toolbar button the first time this macro is ever run, so it does
+    not take a trip through Macro -> Run Macro every time. Tried only once
+    (tracked in a preference, not the toolbar itself, so a user who removes the
+    button again from Settings is not overridden on the next run)."""
+    pref = App.ParamGet(_PREF_PARAM)
+    if pref.GetBool("ToolbarAutoInstalled", False):
+        return
+    pref.SetBool("ToolbarAutoInstalled", True)
+    if not toolbar_installed():
+        try:
+            install_toolbar()
+        except Exception as e:
+            App.Console.PrintWarning(
+                f"Live Section: could not add the toolbar button automatically: {e}\n")
 
 
