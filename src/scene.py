@@ -56,8 +56,13 @@ class _SceneMixin:
                 pass
         return target, self._solid_or_compound(shape)
 
-    def _global_shape(self, obj):
-        """Shape of a scene object with the placements of all its parents.
+    def _global_shape_full(self, obj):
+        """obj's shape with the placements of all its parents, keeping every sub-shape
+        (compounds included) so subelement names (Vertex/Edge/Face indices) still line
+        up with the original obj.Shape - unlike _global_shape(), which narrows a
+        one-solid compound to that solid (right for picking scene targets, wrong for
+        resolving a selected subelement that isn't part of that solid: it would be
+        dropped, or a different element could end up with its name).
 
         The parent placements are multiplied here instead of resolving a subname
         path with Part.getShape(): for parts inside an Assembly::AssemblyLink that
@@ -78,7 +83,12 @@ class _SceneMixin:
             if pl is not None:
                 shape.Placement = pl.multiply(shape.Placement)
             cur = parent
-        return self._solid_or_compound(shape)
+        return shape
+
+    def _global_shape(self, obj):
+        """Shape of a scene object with the placements of all its parents, narrowed to
+        its one solid when it is a compound of exactly one (see _global_shape_full)."""
+        return self._solid_or_compound(self._global_shape_full(obj))
 
     def _scene_targets(self, skip_keys=()):
         """Visible solids of the active document (not the macro's own objects)."""
