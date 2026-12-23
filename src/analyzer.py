@@ -174,11 +174,14 @@ class LiveSectionAnalyzer(_SceneMixin, _PanelMixin, _GeometryMixin, _MeshSection
 
         plane_type, normal, plane_base, center_pos = self.get_plane()
         flip = self.chk_mirror_bg.isChecked()
-        # force_exact (Freeze) always backs the overlay with a real boolean-cut solid, even
-        # with GPU clipping on live, so the overlay must sit in front of that cut face (the
-        # use_clip=False pose), never nudged into the kept half as the live GPU-clip render
-        # needs: that nudge would bury it inside the frozen solid (not just the live one).
-        pose = self._overlay_pose(normal, flip, use_clip and not force_exact)
+        # Always the live use_clip, force_exact included: these are the temporary,
+        # still-visible section_feat/edge_feat/hatch_feat objects, and while GPU clipping
+        # is on they render under that same clip plane, so they need the clip-mode pose
+        # regardless of which geometry pipeline (mesh or exact) built them. Freeze's own
+        # frozen copies get their placement from freeze_section() instead (see freeze.py),
+        # since those always need the boolean-mode pose for the real solid they sit on,
+        # independent of whatever the live view's clip state is at that moment.
+        pose = self._overlay_pose(normal, flip, use_clip)
         # force_exact: Freeze needs the real OpenCascade geometry
         mesh_mode = self._mesh_active() and not force_exact
 
