@@ -19,11 +19,6 @@ class _PanelMixin:
             "<span style='color: #777; font-size: 10px;'>v%s</span>" % VERSION
         )
         header.addWidget(title, 1)
-        self.btn_toolbar = QToolButton()
-        self.btn_toolbar.setAutoRaise(True)
-        self.btn_toolbar.clicked.connect(self.toggle_toolbar)
-        self._sync_toolbar_button()
-        header.addWidget(self.btn_toolbar)
         root.addLayout(header)
 
         def section(title, expanded=True):
@@ -120,16 +115,35 @@ class _PanelMixin:
         self.offset_spin.setValue(0.0)
         self.offset_spin.setSingleStep(self.offset_range / 20.0)
         self.offset_spin.setSuffix(" mm")
-        self.offset_spin.setDecimals(1)
+        # 3, not 1: QDoubleSpinBox.setValue() rounds the stored value to this many
+        # decimals, not just the display - at 1, a "From Selection" pick that needs
+        # Offset=1.24 mm would be stored as 1.2 and the plane would miss the point by
+        # 0.04 mm. 3 keeps manual entry just as easy (typing "5" still means 5.000) while
+        # giving picks enough room to land exactly.
+        self.offset_spin.setDecimals(3)
         self.offset_spin.setMaximumWidth(100)
         offset_layout.addWidget(self.offset_spin)
 
         layout.addLayout(offset_layout)
 
+        range_layout = QHBoxLayout()
         range_label = QLabel(f"<i>Range: ±{self.offset_range:.1f} mm</i>")
         range_label.setStyleSheet("color: #666; font-size: 10px;")
         range_label.setToolTip("Based on the object size")
-        layout.addWidget(range_label)
+        range_layout.addWidget(range_label)
+        range_layout.addStretch()
+        self.btn_offset_pick = QPushButton("⌖ From Selection")
+        self.btn_offset_pick.setMinimumWidth(0)
+        self.btn_offset_pick.setToolTip(
+            "Sets Offset from what is selected in the 3D view first - a vertex, a hole's "
+            "or boss's round edge (its centre), or a face (planar: the midplane of its "
+            "own extent; round: whichever of its rims lies furthest along the normal). "
+            "Two points or faces give the midplane between them. Same point rule the "
+            "FreeCAD CAM WCS add-on uses."
+        )
+        self.btn_offset_pick.clicked.connect(self.pick_offset_point)
+        range_layout.addWidget(self.btn_offset_pick)
+        layout.addLayout(range_layout)
 
         # Background (part of the Section Plane group)
         trans_layout = QHBoxLayout()
@@ -256,6 +270,18 @@ class _PanelMixin:
         hatch_point_layout.addStretch()
         layout.addLayout(hatch_point_layout)
 
+        # --- SETTINGS ---
+        layout = section("Settings", expanded=False)
+
+        self.chk_toolbar = QCheckBox("Toolbar button (all workbenches)")
+        self.chk_toolbar.setToolTip(
+            f"Adds a '{TOOLBAR_NAME}' toolbar with a button for this macro (shortcut "
+            f"{TOOLBAR_SHORTCUT} if free), added automatically the first time this macro "
+            f"runs. Untick to remove it.")
+        self._sync_toolbar_checkbox()
+        self.chk_toolbar.toggled.connect(self.toggle_toolbar)
+        layout.addWidget(self.chk_toolbar)
+
         # --- FREEZE BUTTON ---
         self.btn_freeze = QPushButton("❄️ Freeze Section")
         self.btn_freeze.setToolTip("Simple copy of the section, in its own folder")
@@ -338,29 +364,27 @@ class _PanelMixin:
         panel_layout.addWidget(self.btn_close)
         self.panel = panel
 
-    def _sync_toolbar_button(self):
+    def _sync_toolbar_checkbox(self):
         try:
             on = toolbar_installed()
         except Exception:
             on = False
-        self.btn_toolbar.setText("− Toolbar" if on else "+ Toolbar")
-        self.btn_toolbar.setToolTip(
-            f"Remove the '{TOOLBAR_NAME}' toolbar" if on else
-            f"Add a '{TOOLBAR_NAME}' toolbar with a button for this macro (all workbenches, "
-            f"shortcut {TOOLBAR_SHORTCUT} if free)")
+        self.chk_toolbar.blockSignals(True)
+        self.chk_toolbar.setChecked(on)
+        self.chk_toolbar.blockSignals(False)
 
-    def toggle_toolbar(self):
+    def toggle_toolbar(self, checked):
         try:
-            if toolbar_installed():
-                uninstall_toolbar()
-                App.Console.PrintMessage(f"Live Section: '{TOOLBAR_NAME}' toolbar removed.\n")
-            else:
+            if checked:
                 cmd, key = install_toolbar()
                 note = f", shortcut {key}" if key else f" ({TOOLBAR_SHORTCUT} is taken, no shortcut)"
                 App.Console.PrintMessage(f"Live Section: '{TOOLBAR_NAME}' toolbar added{note}.\n")
+            else:
+                uninstall_toolbar()
+                App.Console.PrintMessage(f"Live Section: '{TOOLBAR_NAME}' toolbar removed.\n")
         except Exception as e:
             QMessageBox.warning(None, "Live Section", f"Could not change the toolbar: {e}")
-        self._sync_toolbar_button()
+        self._sync_toolbar_checkbox()
 
     def show_panel(self):
         """Show the options in the Tasks panel (default) or as a dock window."""
@@ -460,6 +484,69 @@ class _PanelMixin:
         self.slider.blockSignals(True)
         self.slider.setValue(slider_value)
         self.slider.blockSignals(False)
+
+    def pick_offset_point(self):
+        """'From Selection' button: reads the current 3D selection, same point rule as
+        freecad-cam-wcs's _point() (see geometry.py's anchor_position/_is_round_shape), and
+        moves the plane along its normal to that point. Two points (or faces) give the
+        midplane between them; a face alone gives the midplane of that face."""
+        # ("", 0): unresolved, full subname path - same call scene.py's own selection
+        # scanning uses (_collect_targets). The default (no args) resolves a Link to its
+        # source child as .Object, losing the Link's own placement; Part.getShape(obj,
+        # sub, needSubElement=True) below needs the unresolved top object plus the
+        # complete path to apply every placement along it (Link included - confirmed
+        # empirically: a vertex selected through a moved Link reports its un-placed,
+        # source-local position without this).
+        sel = Gui.Selection.getSelectionEx("", 0)
+        anchors = []
+        picked = 0  # every sub the user selected (supported or not); ("",) for a
+        # whole-object pick, which must count too, not vanish from this loop entirely
+        for s in sel:
+            obj = s.Object
+            for sub in (s.SubElementNames or ("",)):
+                picked += 1
+                if not sub:
+                    continue
+                try:
+                    shape = Part.getShape(obj, sub, needSubElement=True, refine=False)
+                except Exception:
+                    continue
+                # sub may be a dotted path through a Link/Part/Assembly; the geometric
+                # kind is named by its last segment
+                leaf = sub.rsplit(".", 1)[-1]
+                if leaf.startswith("Vertex"):
+                    anchors.append((leaf, shape))
+                elif leaf.startswith("Edge") and _is_round_shape(shape):
+                    anchors.append((leaf, shape))
+                elif leaf.startswith("Face"):
+                    anchors.append((leaf, shape))
+        # Every selected sub must be usable: a round edge alongside an unsupported
+        # straight one silently picking just the round edge would move Offset to a
+        # single point, not the midplane the user was actually asking for.
+        if len(anchors) not in (1, 2) or len(anchors) != picked:
+            QMessageBox.warning(
+                None, "Live Section",
+                "Select one or two points first: a vertex, a hole's or boss's round edge "
+                "(its centre), or a face (planar: the midplane of its own extent; round: "
+                "whichever of its rims lies furthest along the normal). Two give the "
+                "midplane between them."
+            )
+            return
+        _, normal, _, _ = self.get_plane()
+        try:
+            positions = [anchor_position(shape, sub, normal) for sub, shape in anchors]
+        except Exception as e:
+            QMessageBox.warning(None, "Live Section", f"Could not use that selection: {e}")
+            return
+        offset_val = sum(positions) / len(positions) - normal.dot(self.bbox.Center)
+        if abs(offset_val) > self.offset_range:
+            QMessageBox.warning(
+                None, "Live Section",
+                f"That point is past Offset's range (±{self.offset_range:.1f} mm). "
+                "Offset was not changed."
+            )
+            return
+        self.offset_spin.setValue(offset_val)
 
     # ------------------------------------------------------------------
     # Gizmo
