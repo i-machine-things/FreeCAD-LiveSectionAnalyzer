@@ -35,13 +35,14 @@ def _face_points(shape):
 def anchor_position(shape, sub, plane_normal):
     """The position along plane_normal (the direction Offset moves in) that shape stands
     for, for the Offset "From Selection" pick. shape must already be in document (global)
-    coordinates: self._global_shape(obj).getElement(sub) (see panel.py's
-    pick_offset_point), not obj.Shape.getElement(sub) and not Gui.Selection's own
-    SubObjects - neither applies the placement of any Link, App::Part or Assembly
+    coordinates, as Part.getShape(obj, subname, needSubElement=True) gives it for the
+    unresolved top-level selected object and its full subname (see panel.py's
+    pick_offset_point) - not obj.Shape.getElement(sub) and not Gui.Selection's own
+    SubObjects: neither applies the placement of any Link, App::Part or Assembly
     container the selection sits in (confirmed empirically, not just by reading the
     docs), so picking inside one would read a different frame than self.bbox, which is
     itself built from every scene target's _global_shape. sub classifies shape (its
-    SubElementNames entry):
+    element name, the last segment of that subname, e.g. "Face3"):
       - a vertex: its own position;
       - a round edge (a hole's rim, a boss's base): its centre's position;
       - a round face (a hole or boss): whichever of its round rims lies furthest along
