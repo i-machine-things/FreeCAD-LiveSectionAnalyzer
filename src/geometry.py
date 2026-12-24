@@ -12,6 +12,26 @@ def _is_round_shape(shape):
     return isinstance(curve, (Part.Circle, Part.ArcOfCircle, Part.Ellipse, Part.ArcOfEllipse))
 
 
+def _face_points(shape):
+    """Points covering the whole trimmed surface of shape (a Face), not just its
+    boundary: tessellated at a tolerance bound to a small fraction of its own size
+    (MESH_TOL_FINE_REL, floored at MESH_TOL_MIN - the same tunables the mesh-based
+    section already uses), so the sampling error shrinks with the feature regardless of
+    its scale, unlike a fixed point count, whose absolute error does not. A curved face
+    can reach its extremum in the interior (a spherical cap, a torus face, a B-spline),
+    away from every edge and vertex, which sampling only the boundary would miss
+    entirely. Falls back to the shape's own vertices if tessellation fails."""
+    diag = shape.BoundBox.DiagonalLength or 1.0
+    tol = max(diag * MESH_TOL_FINE_REL, MESH_TOL_MIN)
+    try:
+        points, _ = shape.tessellate(tol)
+        if points:
+            return points
+    except Exception:
+        pass
+    return [v.Point for v in shape.Vertexes]
+
+
 def anchor_position(shape, sub, plane_normal):
     """The position along plane_normal (the direction Offset moves in) that shape stands
     for, for the Offset "From Selection" pick. shape must already be in document (global)
@@ -29,8 +49,9 @@ def anchor_position(shape, sub, plane_normal):
       - any other face (normally planar): the midpoint of its own extent along
         plane_normal - its "midplane", the plane that bisects it along the offset
         direction, same position regardless of how it is tilted to that direction. The
-        extent is sampled along every edge (discretized, so curved boundaries count too),
-        not just at vertices: a face with an arced edge can have its extremum there.
+        extent is sampled over the whole trimmed surface (tessellated, tolerance-bound),
+        not just its boundary: a curved face (a spherical cap, a torus face, a B-spline)
+        can reach its extremum in the interior, away from every edge and vertex.
     Picking two anchors averages their two positions: the midplane between them. Same
     point rule as freecad-cam-wcs's _point(), without a second reference face: this tool
     has no separate orientation pick, only the one offset."""
@@ -39,11 +60,7 @@ def anchor_position(shape, sub, plane_normal):
     if sub.startswith("Edge"):
         return App.Vector(shape.Curve.Center).dot(plane_normal)
     if not _is_round_shape(shape):
-        positions = [
-            App.Vector(p).dot(plane_normal)
-            for edge in shape.Edges
-            for p in edge.discretize(Number=32)
-        ]
+        positions = [App.Vector(p).dot(plane_normal) for p in _face_points(shape)]
         return (min(positions) + max(positions)) / 2
     centre = App.Vector(shape.Surface.Center)
     axis = App.Vector(shape.Surface.Axis).normalize()
