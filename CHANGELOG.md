@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Offset: "⌖ From Selection"** sets the offset from what is picked in the 3D view first: a vertex, a hole's or boss's round edge (its centre), or a face (planar: the midplane of its own extent; round: whichever of its rims lies furthest along the normal) - the same point rule the FreeCAD CAM WCS add-on uses. Picking two points or faces gives the midplane between them.
 - Fixed: Freeze Section with Fast GPU clipping on buried the fill, edge lines and hatch inside the frozen solid (both used the same tiny nudge off the cut plane, but Freeze's background is always a real boolean cut, never the GPU-clipped render the nudge direction assumed).
 
 ## 0.8.1 – 2026-10-30
