@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.8.1-f1 – 2026-12-25
 
-- **Offset: "⌖ From Selection"** sets the offset from what is picked in the 3D view first: a vertex, a hole's or boss's round edge (its centre), or a face (planar: the midplane of its own extent; round: whichever of its rims lies furthest along the normal) - the same point rule the FreeCAD CAM WCS add-on uses. Picking two points or faces gives the midplane between them.
-- Fixed: Freeze Section with Fast GPU clipping on buried the fill, edge lines and hatch inside the frozen solid (both used the same tiny nudge off the cut plane, but Freeze's background is always a real boolean cut, never the GPU-clipped render the nudge direction assumed).
+First release of the [i-machine-things fork](https://github.com/i-machine-things/FreeCAD-LiveSectionAnalyzer) of [LiveSectionAnalyzer](https://github.com/sedatkrn/FreeCAD-LiveSectionAnalyzer) by Sedat Kuran.
+
+- **Offset: "⌖ From Selection"** sets the offset from what is picked in the 3D view first: a vertex, a hole's or boss's round edge (its centre), or a face (planar: the midplane of its own extent; round: whichever of its rims lies furthest along the normal) - the same point rule the FreeCAD CAM WCS add-on uses. Picking two points or faces gives the midplane between them. ([#4](https://github.com/i-machine-things/FreeCAD-LiveSectionAnalyzer/pull/4), relates to upstream [sedatkrn#12](https://github.com/sedatkrn/FreeCAD-LiveSectionAnalyzer/issues/12))
+- Fixed: Freeze Section with Fast GPU clipping on buried the fill, edge lines and hatch inside the frozen solid (both used the same tiny nudge off the cut plane, but Freeze's background is always a real boolean cut, never the GPU-clipped render the nudge direction assumed). ([#3](https://github.com/i-machine-things/FreeCAD-LiveSectionAnalyzer/pull/3), fixes upstream [sedatkrn#15](https://github.com/sedatkrn/FreeCAD-LiveSectionAnalyzer/issues/15))
+- Fork metadata: version `0.8.1-f1` (shown in the panel header), maintainer and repository links in `package.xml`, README and the macro header point to the fork; the upstream project stays credited. ([#5](https://github.com/i-machine-things/FreeCAD-LiveSectionAnalyzer/pull/5))
 
 ## 0.8.1 – 2026-10-30
 
