@@ -4,10 +4,11 @@ Interactive, real-time section analysis for FreeCAD.
 Select a solid, run the macro, and move the section plane with a slider,
 a spin box or by dragging a gizmo directly in the 3D view.
 
-Version: 0.8.1   (keep in sync with VERSION below)
+Version: 0.8.1-f1   (keep in sync with VERSION below)
 Author: Sedat Kuran
 License: MIT (see LICENSE)
-Repository: https://github.com/sedatkrn/FreeCAD-LiveSectionAnalyzer
+Repository: https://github.com/i-machine-things/FreeCAD-LiveSectionAnalyzer
+Upstream: https://github.com/sedatkrn/FreeCAD-LiveSectionAnalyzer
 Copyright (c) 2026 Sedat Kuran
 
 This file is generated from src/ by tools/build_macro.py; edit the files there.
